@@ -46,6 +46,26 @@ FRED_SERIES = {
     "dxy": "DTWEXBGS",
 }
 
+# Key economic indicators — fetch latest 3 obs to detect recent releases
+# Maps FRED series_id -> human-readable label
+KEY_INDICATORS = {
+    "PCEPILFE": "Core PCE Price Index m/m",
+    "PCEPI": "PCE Price Index m/m",
+    "A191RL1Q225SBEA": "Real GDP q/q (SAAR)",
+    "GDPDEF": "GDP Price Index q/q",
+    "CPIAUCSL": "CPI All Items",
+    "CPILFESL": "Core CPI (Less Food & Energy)",
+    "UNRATE": "Unemployment Rate",
+    "PAYEMS": "Total Nonfarm Payrolls",
+    "RSXFS": "Retail Sales (Excl. Food Services)",
+    "DGORDER": "Durable Goods New Orders",
+    "INDPRO": "Industrial Production",
+    "UMCSENT": "UMich Consumer Sentiment",
+    "ACDGNO": "Advance Durable Goods Orders",
+    "PCE": "Personal Consumption Expenditures",
+    "PSAVERT": "Personal Saving Rate",
+}
+
 # ── Helpers ────────────────────────────────────────────────────
 def safe_get(d: dict, *keys, default=None):
     for k in keys:
@@ -328,14 +348,22 @@ def fetch_economic_calendar() -> dict:
                 title_lower = e["title"].lower()
                 if not any(kw in title_lower for kw in key_events):
                     continue
-                all_usd_events.append({
+                event_data = {
                     "event": e["title"],
                     "date": e["date"],
+                    "time": e.get("time", ""),
                     "impact": impact,
                     "forecast": e.get("forecast", ""),
                     "previous": e.get("previous", ""),
+                    "actual": e.get("actual", ""),
                     "currency": "USD",
-                })
+                }
+                # Mark if actual result is available (news already released)
+                if event_data["actual"] and event_data["actual"] not in ("", " "):
+                    event_data["released"] = True
+                else:
+                    event_data["released"] = False
+                all_usd_events.append(event_data)
         except Exception:
             continue
     
@@ -343,13 +371,22 @@ def fetch_economic_calendar() -> dict:
     all_usd_events.sort(key=lambda x: x["date"])
     
     if all_usd_events:
+        # Separate released vs upcoming
+        released_events = [e for e in all_usd_events if e.get("released")]
+        upcoming_events = [e for e in all_usd_events if not e.get("released")]
+        
         return {
             "source": "ForexFactory (via faireconomy.media)",
-            "upcoming_events": all_usd_events[:20],
+            "released_events": released_events[:10],
+            "released_count": len(released_events),
+            "upcoming_events": upcoming_events[:15],
+            "upcoming_count": len(upcoming_events),
+            "note": "released_events = tin đã ra, có actual. upcoming_events = tin chưa ra, chỉ có forecast/previous.",
         }
     
     return {
         "source": "unavailable",
+        "released_events": [],
         "upcoming_events": [],
         "note": "Could not fetch economic calendar data.",
     }
